@@ -3,10 +3,10 @@ use std::{convert::TryFrom, io, process, str::FromStr};
 use anyhow::{Context, Result};
 use clap::Parser;
 use lazy_static::lazy_static;
-use mdbook::{
+use mdbook_preprocessor::book::BookItem;
+use mdbook_preprocessor::{
     book::Book,
-    preprocess::{CmdPreprocessor, Preprocessor, PreprocessorContext},
-    BookItem,
+    Preprocessor, PreprocessorContext,
 };
 use mdbook_rust_doc::{find_doc_for_item, CrateRoots, RustPath};
 use pulldown_cmark::Event;
@@ -51,25 +51,23 @@ fn main() -> Result<()> {
 }
 
 fn handle_supports(pre: &dyn Preprocessor, renderer: &str) -> ! {
-    let supported = pre.supports_renderer(renderer);
-    // let crate_roots =
-    //     CrateRoots::try_from(opts.crates.clone()).context("Converting crate roots")?;
+    let supported = pre.supports_renderer(renderer).unwrap_or(false);
     // Signal whether the renderer is supported by exiting with 1 or 0.
     process::exit(if supported { 0 } else { 1 });
 }
 
 fn handle_preprocessing(pre: &dyn Preprocessor) -> Result<()> {
-    let (ctx, book) = CmdPreprocessor::parse_input(io::stdin())?;
+    let (ctx, book) = mdbook_preprocessor::parse_input(io::stdin())?;
 
     let book_version = Version::parse(&ctx.mdbook_version)?;
-    let version_req = VersionReq::parse(mdbook::MDBOOK_VERSION)?;
+    let version_req = VersionReq::parse(mdbook_preprocessor::MDBOOK_VERSION)?;
 
     if !version_req.matches(&book_version) {
         eprintln!(
             "Warning: The {} plugin was built against version {} of mdbook, \
              but we're being called from version {}",
             pre.name(),
-            mdbook::MDBOOK_VERSION,
+            mdbook_preprocessor::MDBOOK_VERSION,
             ctx.mdbook_version
         );
     }
@@ -149,7 +147,7 @@ struct BookMetaPreprocessorRustDoc {
     crates: Vec<String>,
 }
 
-impl mdbook::preprocess::Preprocessor for RustDocPreprocessor {
+impl Preprocessor for RustDocPreprocessor {
     fn name(&self) -> &str {
         "rust-doc"
     }

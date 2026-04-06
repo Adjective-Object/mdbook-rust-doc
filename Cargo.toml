@@ -7,7 +7,8 @@ edition = "2024"
 anyhow = "1.0.99"
 clap = { version = "4.5", features = ["derive"] }
 lazy_static = "1"
-mdbook = { version = "0.4.52", default-features = false, features = [] }
+mdbook-core = { version = "0.5.2" }
+mdbook-preprocessor = { version = "0.5.2" }
 proc-macro2 = "1"
 pulldown-cmark = "0.13.0"
 pulldown-cmark-to-cmark = "21.0.0"
