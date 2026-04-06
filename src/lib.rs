@@ -42,11 +42,11 @@ fn find_item_in_file(
         syn::parse_file(&file_text).context(format!("parsing {}", &file_path.to_string_lossy()))?;
 
     if let Some(remaining_path) = remaining_path {
-        let attrs = ast
+        let results = ast
             .items
-            .into_iter()
+            .iter()
             .map(|i| {
-                find_attrs_in_item(file_path, &i, remaining_path)
+                find_attrs_in_item(file_path, i, remaining_path)
                     .context(format!("Looking for {} in {:?}", remaining_path, i))
             })
             .collect::<Result<Vec<Option<Vec<Attribute>>>>>()
@@ -54,11 +54,24 @@ fn find_item_in_file(
                 "Error finding {} in file {}",
                 remaining_path,
                 file_path.to_string_lossy()
-            ))?
-            .into_iter()
-            .flatten()
-            .next();
-        Ok(attrs)
+            ))?;
+
+        // Prefer struct/enum/mod matches over impl matches to avoid
+        // picking up doc-less impl blocks that happen to appear first.
+        let mut impl_match = None;
+        for (idx, result) in results.iter().enumerate() {
+            if result.is_some() {
+                match &ast.items[idx] {
+                    Item::Impl(_) => {
+                        if impl_match.is_none() {
+                            impl_match = result.clone();
+                        }
+                    }
+                    _ => return Ok(result.clone()),
+                }
+            }
+        }
+        Ok(impl_match)
     } else {
         Ok(Some(ast.attrs))
     }
@@ -104,7 +117,18 @@ fn find_attrs_in_item(
 
         Item::Use(_) | Item::ForeignMod(_) | Item::ExternCrate(_) => Ok(None),
 
-        Item::Const(_) => bail!("Todo item type: Const"),
+        Item::Const(c) => {
+            if c.ident == head {
+                ensure!(
+                    tail.is_none(),
+                    "Const {} has no nested items",
+                    c.ident
+                );
+                Ok(Some(c.attrs.clone()))
+            } else {
+                Ok(None)
+            }
+        }
         Item::Fn(f) => {
             if f.sig.ident == head {
                 ensure!(
@@ -117,12 +141,19 @@ fn find_attrs_in_item(
                 Ok(None)
             }
         }
-        Item::Macro(_) => bail!("Todo item type: Macro"),
-        Item::Static(_) => bail!("Todo item type: Static"),
-        Item::Trait(_) => bail!("Todo item type: Trait"),
-        Item::TraitAlias(_) => bail!("Todo item type: TraitAlias"),
-        Item::Type(_) => bail!("Todo item type: Type"),
-        Item::Union(_) => bail!("Todo item type: Union"),
+        Item::Macro(_) | Item::Static(_) | Item::Trait(_) | Item::TraitAlias(_) | Item::Union(_) => Ok(None),
+        Item::Type(t) => {
+            if t.ident == head {
+                ensure!(
+                    tail.is_none(),
+                    "Type alias {} has no nested items",
+                    t.ident
+                );
+                Ok(Some(t.attrs.clone()))
+            } else {
+                Ok(None)
+            }
+        }
 
         _ => bail!("Unexpected AST item {:?}", item),
     }
